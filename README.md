@@ -112,9 +112,11 @@ are drawn on the PC straight from the game's world data:
   second. The renderer shows the steps in between, so scrolling, people and
   traffic move continuously; the picture is then about 1/12 s behind the
   game. Turn it off for the original stepping.
-- **Show player under cover** (on by default): the original hides you
-  completely under bridges, gates and awnings. Here you, and the car you are
-  in, are drawn see-through over whatever covers you.
+- **Show people and cars under cover** (on by default): the original hides
+  everyone completely under bridges, gates, banners and awnings. Here you and
+  the people and cars around you are drawn see-through over whatever covers
+  them. (The camera looks straight down, so a building only ever covers a
+  sprite from above.)
 - **Frame rate**: 60 by default. 120 / 180 / 240 and "Match display" draw the
   in-between states more often, but this is experimental: in a first test at
   3440x1440 it reached 90 to 104 pictures a second with hitches.

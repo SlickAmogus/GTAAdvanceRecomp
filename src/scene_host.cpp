@@ -395,11 +395,13 @@ SpritePos table_pos(std::uint16_t a0, std::uint16_t a1, bool world) {
 }
 
 //
-// With `only`, just the marked sprites are drawn, blended over the picture at
-// `ghost` sixteenths (the player shown through whatever covers them).
+// With `ghost`, the sprites are blended over the picture at `ghost`
+// sixteenths, and with `cover` only where a building pixel is (the depth
+// buffer: 0 = no building): people and cars shown through what covers them.
+// Semi-transparent sprites (shadows) are left out of that.
 void draw_objects(const Layout& l, gba::GbaBus* bus, std::uint16_t dispcnt, int prio_lo, int prio_hi,
                   const std::uint8_t* oam, float world_shift, const SpritePos* world_pos,
-                  const bool* only = nullptr, unsigned ghost = 0) {
+                  unsigned ghost = 0, const float* cover = nullptr) {
     if (!(dispcnt & 0x1000)) return;
     const std::uint8_t* vram = bus->vram_ptr() + 0x10000;
     const std::uint8_t* pal = bus->pal_ptr() + 0x200;
@@ -410,9 +412,9 @@ void draw_objects(const Layout& l, gba::GbaBus* bus, std::uint16_t dispcnt, int 
         for (int i = 127; i >= 0; --i) {
             const std::uint16_t a0 = rd16(oam + i * 8), a1 = rd16(oam + i * 8 + 2), a2 = rd16(oam + i * 8 + 4);
             if (((a2 >> 10) & 3) != pass || !sprite_shown(a0)) continue;
-            if (only && !only[i]) continue;
             const bool affine = a0 & 0x100;
             const int mode = (a0 >> 10) & 3;
+            if (ghost && mode == 1) continue;
             int w, h, bw, bh;
             sprite_size(a0, a1, &w, &h, &bw, &bh);
             SpritePos at = table_pos(a0, a1, pass != 0);
@@ -462,7 +464,9 @@ void draw_objects(const Layout& l, gba::GbaBus* bus, std::uint16_t dispcnt, int 
                 const float gy = (y + 0.5f) / l.scale - sy;
                 if (gy < 0 || gy >= bh) continue;
                 std::uint32_t* row = g_frame.data() + static_cast<std::size_t>(y) * l.w;
+                const float* covered = cover ? cover + static_cast<std::size_t>(y) * l.w : nullptr;
                 for (int x = x_begin; x < x_end; ++x) {
+                    if (covered && covered[x] == 0.0f) continue;
                     const float gx = (x + 0.5f - ox) / l.scale - sx;
                     if (gx < 0 || gx >= bw) continue;
                     int tx, ty;
@@ -690,18 +694,19 @@ bool interpolate_ticks(const Tick& a, const Tick& b, float f, gtascene::View* vi
     return true;
 }
 
-// The player under cover. The game's sprites always sit beneath its building
-// layer, so walking or driving under a bridge, a gate or an awning hides the
-// player completely. The native picture draws the player's sprites a second
-// time, see-through, over the buildings.
+// People and cars under cover. The game's sprites always sit beneath its
+// building layer, so a bridge, a gate, a banner over the road or an awning
+// hides everyone under it completely. The camera looks straight down, so a
+// building can only cover a sprite from above (or with the edge of a wall
+// leaning out near the screen's edge): the native picture draws every
+// ground-level sprite a second time, see-through, wherever a building pixel
+// covers it.
 //
-// The player's spot on screen comes from the game's own record of where the
-// player is (gta_player_position), projected like the ground; every world
-// sprite covering that spot counts: the player on foot, or the car they are
-// in.
+// The player's spot on screen (gta_player_position, projected like the
+// ground) is only kept for the debug readout.
 float g_focus_x = 120.0f, g_focus_y = 88.0f;    // 240-column space
 bool g_focus_known = false;
-int g_marked = 0;             // sprites drawn as the player last time (debug)
+int g_marked = 0;             // unused since every covered sprite is shown (debug readout)
 
 void locate_player(const Tick& t) {
     g_focus_known = t.has_player;
@@ -709,28 +714,6 @@ void locate_player(const Tick& t) {
     const float pixels_per_unit = 118.0f / t.ground_z;
     g_focus_x = 120.0f + (t.player_x - t.cam_x) * pixels_per_unit;
     g_focus_y = 120.0f + (t.player_y - t.cam_y) * pixels_per_unit;
-}
-
-// Marks the world sprites of `oam` that cover the player's spot.
-bool mark_player(const std::uint8_t* oam, float shift, bool* marked) {
-    bool any = false;
-    for (int i = 0; i < 128; ++i) {
-        marked[i] = false;
-        const std::uint16_t a0 = rd16(oam + i * 8), a1 = rd16(oam + i * 8 + 2), a2 = rd16(oam + i * 8 + 4);
-        if (((a2 >> 10) & 3) == 0 || !sprite_shown(a0)) continue;
-        int w, h, bw, bh;
-        sprite_size(a0, a1, &w, &h, &bw, &bh);
-        SpritePos at = table_pos(a0, a1, true);
-        at.x -= shift;
-        // The picture sits in the middle of the bounds (double-size sprites
-        // have a wide empty border). A few pixels of slack: the spot is the
-        // player's feet, the sprite is drawn around them.
-        const float mx = (bw - w) * 0.5f - 6.0f, my = (bh - h) * 0.5f - 6.0f;
-        if (g_focus_x < at.x + mx || g_focus_x >= at.x + bw - mx) continue;
-        if (g_focus_y < at.y + my || g_focus_y >= at.y + bh - my) continue;
-        marked[i] = any = true;
-    }
-    return any;
 }
 
 // Builds the composite into g_frame. False when the game is not showing the
@@ -802,14 +785,8 @@ bool compose(int out_w, int out_h, float phase) {
     l.row_begin = 0; l.row_end = out_h;
 
     g_shown_cam[0] = view.cam_x; g_shown_cam[1] = view.cam_y;
-    static bool player[128];
-    bool show_player = false;
-    if (g_settings.show_player && shown_tick) {
-        locate_player(*shown_tick);
-        show_player = g_focus_known && mark_player(world_oam, world_shift, player);
-    }
-    g_marked = 0;
-    if (show_player) for (bool m : player) g_marked += m;
+    const bool show_covered = g_settings.show_player != 0;
+    if (shown_tick) locate_player(*shown_tick);
     static BandPool pool;
     const std::uint16_t bldcnt = bus->io().read16(0x050), bldy = bus->io().read16(0x054);
     const int bands = std::min(pool.bands(), std::max(1, out_h / 48));
@@ -823,8 +800,8 @@ bool compose(int out_w, int out_h, float phase) {
         gtascene::draw_ground(mem, band, g_frame.data());
         draw_objects(rows, bus, dispcnt, 3, 3, world_oam, world_shift, world_pos);
         gtascene::draw_buildings(mem, band, g_instances, g_instance_count, g_frame.data(), g_depth.data());
+        if (show_covered) draw_objects(rows, bus, dispcnt, 3, 3, world_oam, world_shift, world_pos, 9, g_depth.data());
         draw_objects(rows, bus, dispcnt, 1, 2, world_oam, world_shift, world_pos);
-        if (show_player) draw_objects(rows, bus, dispcnt, 1, 3, world_oam, world_shift, world_pos, player, 9);
         if (dispcnt & 0x0200) draw_text_bg(rows, bus, 1);
         draw_objects(rows, bus, dispcnt, 0, 0, bus->oam_ptr(), 0.0f, nullptr);
         apply_fade(rows, bldcnt, bldy);

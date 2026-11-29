@@ -293,9 +293,10 @@ const RecompRuntimeUiItem kItems[] = {
      "move smoothly; the picture is then one step (1/15 s) behind the game. "
      "Turn off for the original stepping.",
      RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, nullptr, 0, nullptr},
-    {kKeyShowPlayer, "Graphics", "Show player under cover",
-     "The original hides you completely under bridges, gates and awnings. With this "
-     "on, you (and the car you are in) are drawn see-through over whatever covers you.",
+    {kKeyShowPlayer, "Graphics", "Show people and cars under cover",
+     "The original hides everyone completely under bridges, gates, banners and awnings. "
+     "With this on, you and the people and cars around you are drawn see-through over "
+     "whatever covers them.",
      RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, nullptr, 0, nullptr},
     {kKeyFrameRate, "Graphics", "Frame rate",
      "How often the city is drawn, as a multiple of the game's 60 frames a second. "
