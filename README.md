@@ -16,6 +16,25 @@ GBA BIOS dump.
 | Grand Theft Auto Advance (USA) ROM, 16 MiB | `742fc0062ad930253ffea449953061381577649e` |
 | GBA BIOS, 16 KiB | `300c20df6731a33952ded8c436f7f186d25d3492` |
 
+## Download and play
+
+Builds are on the [Releases](https://github.com/SlickAmogus/GTAAdvanceRecomp/releases)
+page (prereleases for now). Get `GTAAdvance-win64.zip`, extract it anywhere
+and run `GTAAdvanceLauncher.exe`. It asks once for your own cartridge dump and
+GBA BIOS dump (hashes in the table above; a `.zip` holding the `.gba` works
+too) and copies them into the folder; neither is in the download. It also
+holds your online name, the room server, the screen mode and Smooth motion,
+and it checks for a newer build every time it opens: **Update** installs it
+and keeps your settings, saves, ROM and BIOS. Everyone in a match needs the
+same build.
+
+The launcher's background is a map of the city by **ste97**.
+
+To make a release: build the game, then
+`.\tools\release.ps1 -Tag v0.1.1 -Publish` packs `build\GTAAdvance-win64.zip`
+(launcher included, ROM and BIOS refused) and creates the GitHub prerelease.
+The launcher picks the newest release that has that zip.
+
 ## Layout
 
 The build expects the ROM and two checkouts beside this folder:
@@ -230,9 +249,11 @@ What players say inside a room is theirs and is not logged; lobby chat is.
 | `tools/drive.py` | Headless, muted test driver over the debug server |
 | `tools/re/` | Reverse-engineering and test tools (Ghidra scripts, native-vs-game shots, smoothness, menu and input checks) |
 | `patches/` | Fixes to apply to the gbarecomp checkout |
+| `launcher/` | The launcher (C#, .NET Framework 4.8): ROM/BIOS, settings, updates |
+| `tools/release.ps1` | Packs and publishes a release without the ROM or BIOS |
 
 ## Licensing
 
 GBARecomp is under the PolyForm Noncommercial License 1.0.0, so builds of
-this project are for noncommercial use. recomp-ui is MIT. Grand Theft Auto
+this project are for noncommercial use. recomp-ui is MIT. The launcher's map picture (`launcher/map.png`) is by ste97. Grand Theft Auto
 Advance is the property of its rights holders; nothing of it is included.

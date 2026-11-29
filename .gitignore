@@ -20,3 +20,5 @@ __pycache__/
 *.zip
 recomp_coverage_*.json
 server/gta_server.txt
+launcher/bin/
+launcher/obj/
