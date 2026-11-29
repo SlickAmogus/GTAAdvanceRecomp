@@ -7,6 +7,10 @@
 // (active low); returns true when a menu-like screen is up, in which case
 // the mouse buttons belong to the menu and not to gameplay.
 bool gta_menu_mouse(std::uint16_t* keys);
+// Drops a press in progress and anything the pointer asked for. For whoever
+// takes the pad away from the game's menus (the ONLINE menu): a press cut
+// short there must not finish when the game gets the pad back.
+void gta_menu_mouse_reset();
 
 // Mouse wheel notches since the last call (positive = away from the user,
 // i.e. up). One consumer per frame: the online menu while it is open, the

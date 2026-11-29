@@ -238,6 +238,7 @@ void open_menu() {
     g_ui.cursor = 0;
     g_ui.pending_say.clear();
     g_ui.settling = true;
+    gta_menu_mouse_reset();            // the click that opened this must not finish afterwards
     ensure_client();                   // on the server by the time anything is picked
 }
 
@@ -245,6 +246,7 @@ void close_menu() {
     if (g_ui.client) { g_ui.client->disconnect(); g_ui.client.reset(); }
     g_ui.screen = Screen::Closed;
     g_ui.draining = true;
+    gta_menu_mouse_reset();
 }
 
 void ensure_client() {

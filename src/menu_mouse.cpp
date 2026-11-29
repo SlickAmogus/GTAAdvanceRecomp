@@ -204,17 +204,29 @@ int line_under(const Menu& m, const Pointer& p) {
     return -1;
 }
 
-// One button press at a time: held a few frames, then a pause while the menu
-// reacts (its highlight moves a few frames later).
+// One button press at a time, then a pause while the menu reacts (its
+// highlight moves a few frames later). A press is let go as soon as the game
+// has read it: the menus read the pad every frame and keep what they read at
+// IWRAM 0x0300009C. Held any longer, A would also confirm whatever the
+// confirm opened (the next menu's entry under the pointer, or ONLINE again
+// once its own menu closes).
 enum : int { kA = 0, kB = 1, kUp = 6, kDown = 7 };
-constexpr int kHold = 3, kSettle = 9;
-int g_tap_bit = -1, g_tap_timer = 0;
+constexpr int kMaxHold = 3, kSettle = 9;
+constexpr int kQuiet = 12;  // frames a screen ignores clicks after it appears or after a confirm
+int g_tap_bit = -1, g_tap_held = 0, g_tap_settle = 0;
+bool g_tap_down = false;
 int g_target = -1;          // entry the pointer asked for
 bool g_click = false;       // press A once the target is selected
 int g_budget = 0;           // presses left before giving up on a target
-int g_was_screen = 0;       // frames the menu screen has been up
+int g_was_screen = 0;       // frames the menu screen has been up (or since a confirm)
 
-void tap(int bit) { g_tap_bit = bit; g_tap_timer = kHold + kSettle; }
+void tap(int bit) { g_tap_bit = bit; g_tap_held = 0; g_tap_down = true; g_tap_settle = kSettle; }
+
+std::uint16_t game_held(gba::GbaBus* bus) {
+    std::uint32_t held = 0;
+    std::memcpy(&held, bus->iwram_ptr() + 0x9C, 4);
+    return static_cast<std::uint16_t>(held & 0x3FF);
+}
 
 // The wheel only arrives as events; a watch counts the notches.
 std::atomic<int> g_wheel{0};
@@ -227,6 +239,11 @@ int SDLCALL wheel_watch(void*, SDL_Event* e) {
 }
 
 }  // namespace
+
+void gta_menu_mouse_reset() {
+    g_tap_down = false; g_tap_held = 0; g_tap_settle = 0;
+    g_target = -1; g_click = false; g_was_screen = 0;
+}
 
 int gta_mouse_wheel_take() {
     static bool watching = false;
@@ -243,16 +260,17 @@ bool gta_menu_mouse(std::uint16_t* keys) {
     Pointer p = read_pointer();
     static int wheel = 0;                   // notches not yet turned into presses
     wheel += gta_mouse_wheel_take();
-    if (!m.screen) { g_target = -1; g_click = false; g_was_screen = 0; g_tap_timer = 0; wheel = 0; return false; }
+    if (!m.screen) { gta_menu_mouse_reset(); wheel = 0; return false; }
     // Clicks made while the screen was still appearing are not for it.
-    if (++g_was_screen < 12) { p.left = p.right = 0; wheel = 0; }
+    if (++g_was_screen < kQuiet) { p.left = p.right = 0; wheel = 0; }
     wheel = std::clamp(wheel, -4, 4);
 
-    if (g_tap_timer > 0) {
-        if (g_tap_timer > kSettle) *keys &= static_cast<std::uint16_t>(~(1u << g_tap_bit));
-        --g_tap_timer;
-        return true;
+    if (g_tap_down) {
+        const bool seen = g_tap_held > 0 && (game_held(bus) & (1u << g_tap_bit));
+        if (seen || g_tap_held >= kMaxHold) g_tap_down = false;
+        else { *keys &= static_cast<std::uint16_t>(~(1u << g_tap_bit)); ++g_tap_held; return true; }
     }
+    if (g_tap_settle > 0) { --g_tap_settle; return true; }
     // The wheel steps through the list: one Up or Down per notch.
     if (wheel != 0) {
         g_target = -1; g_click = false;
@@ -261,7 +279,7 @@ bool gta_menu_mouse(std::uint16_t* keys) {
         return true;
     }
     if (!p.valid) return true;
-    if (p.right) { g_target = -1; g_click = false; tap(kB); return true; }
+    if (p.right) { g_target = -1; g_click = false; tap(kB); g_was_screen = 0; return true; }
 
     const int under = m.selected >= 0 ? line_under(m, p) : -1;
     if (under >= 0 && (p.moved || p.left)) {
@@ -272,6 +290,7 @@ bool gta_menu_mouse(std::uint16_t* keys) {
         // Not on a list entry: a plain confirm (dialogue, title, prompts).
         g_target = -1; g_click = false;
         tap(kA);
+        g_was_screen = 0;
         return true;
     }
     if (g_target < 0 || m.selected < 0 || g_target >= static_cast<int>(m.lines.size())) {
@@ -284,6 +303,7 @@ bool gta_menu_mouse(std::uint16_t* keys) {
     } else if (g_click) {
         g_click = false; g_target = -1;
         tap(kA);
+        g_was_screen = 0;       // what the confirm opens gets no click of this one
     }
     return true;
 }
