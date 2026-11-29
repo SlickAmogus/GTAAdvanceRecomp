@@ -82,6 +82,6 @@ if ($Publish) {
     $ghArgs = @('release', 'create', $Tag, $zip, '--repo', 'SlickAmogus/GTAAdvanceRecomp', '--prerelease',
               '--title', "GTA Advance Online $Tag", '--target', (git -C $root rev-parse HEAD))
     if ($Notes) { $ghArgs += @('--notes-file', $Notes) } else { $ghArgs += @('--notes', "Build $Tag.") }
-    gh @args
+    gh @ghArgs
     if ($LASTEXITCODE) { throw 'gh release create failed' }
 }
