@@ -30,10 +30,13 @@ same build.
 
 The launcher's background is a map of the city by **ste97**.
 
-To make a release: build the game, then
-`.\tools\release.ps1 -Tag v0.1.1 -Publish` packs `build\GTAAdvance-win64.zip`
-(launcher included, ROM and BIOS refused) and creates the GitHub prerelease.
-The launcher picks the newest release that has that zip.
+To make a release: build the game, write what changed as a list in
+`release-notes\<tag>.md`, then `.\tools\release.ps1 -Tag <tag> -Publish`
+packs `build\GTAAdvance-win64.zip` (launcher included, ROM and BIOS refused)
+and creates the GitHub prerelease. Its page is those notes followed by
+`release-notes\HOW_TO_PLAY.md`. `-EditNotes` rewrites an existing release's
+page from the same files without packing. The launcher picks the newest
+release that has that zip.
 
 ## Layout
 
@@ -253,6 +256,7 @@ What players say inside a room is theirs and is not logged; lobby chat is.
 | `patches/` | Fixes to apply to the gbarecomp checkout |
 | `launcher/` | The launcher (C#, .NET Framework 4.8): ROM/BIOS, settings, updates |
 | `tools/release.ps1` | Packs and publishes a release without the ROM or BIOS |
+| `release-notes/` | Each release's list of changes, and the how-to-play text every release page ends with |
 
 ## Licensing
 

@@ -3,7 +3,11 @@
 #
 #   .\tools\release.ps1 -Tag v0.1.0                 pack only
 #   .\tools\release.ps1 -Tag v0.1.0 -Publish        pack and create a GitHub prerelease
-#   .\tools\release.ps1 -Tag v0.1.0 -Publish -Notes notes.md
+#   .\tools\release.ps1 -Tag v0.1.0 -EditNotes      only rewrite that release's page text
+#
+# Release notes: write release-notes\<tag>.md (what changed, as a list) before
+# publishing. The page is "What's new" from that file followed by
+# release-notes\HOW_TO_PLAY.md, which every release carries.
 #
 # Build the game first (.\build.ps1 -RealBios). The launcher finds updates by
 # looking for the newest release with a GTAAdvance-win64.zip asset; version.txt
@@ -11,11 +15,32 @@
 param(
     [Parameter(Mandatory)][string]$Tag,
     [switch]$Publish,
-    [string]$Notes
+    [switch]$EditNotes
 )
 $ErrorActionPreference = 'Stop'
 $root  = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $build = Join-Path $root 'build'
+$repo  = 'SlickAmogus/GTAAdvanceRecomp'
+
+# The release page: what changed, then how to play.
+function Get-NotesFile {
+    $changes = Join-Path $root "release-notes\$Tag.md"
+    $howTo   = Join-Path $root 'release-notes\HOW_TO_PLAY.md'
+    if (-not (Test-Path -LiteralPath $changes)) { throw "write the release notes first: missing $changes" }
+    $body = "## What's new in $Tag`n`n" + (Get-Content -LiteralPath $changes -Raw).Trim() + "`n`n" +
+            (Get-Content -LiteralPath $howTo -Raw).Trim() + "`n"
+    $out = Join-Path $build "release-notes-$Tag.md"
+    [IO.File]::WriteAllText($out, $body, (New-Object Text.UTF8Encoding $false))
+    return $out
+}
+
+if ($EditNotes) {
+    gh release edit $Tag --repo $repo --notes-file (Get-NotesFile)
+    if ($LASTEXITCODE) { throw 'gh release edit failed' }
+    Write-Host "Updated the notes of $Tag"
+    return
+}
+if ($Publish) { $notesFile = Get-NotesFile }   # before packing: no release without notes
 $exe   = Join-Path $build 'GTAAdvanceRecomp.exe'
 if (-not (Test-Path $exe)) { throw "build the game first: missing $exe" }
 if ((Get-Item $exe).LastWriteTime -lt (Get-Item (Join-Path $root 'src\main.cpp')).LastWriteTime) {
@@ -79,9 +104,9 @@ try {
 Write-Host ("Packed {0} ({1:N1} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
 
 if ($Publish) {
-    $ghArgs = @('release', 'create', $Tag, $zip, '--repo', 'SlickAmogus/GTAAdvanceRecomp', '--prerelease',
-              '--title', "GTA Advance Online $Tag", '--target', (git -C $root rev-parse HEAD))
-    if ($Notes) { $ghArgs += @('--notes-file', $Notes) } else { $ghArgs += @('--notes', "Build $Tag.") }
+    $ghArgs = @('release', 'create', $Tag, $zip, '--repo', $repo, '--prerelease',
+              '--title', "GTA Advance Online $Tag", '--target', (git -C $root rev-parse HEAD),
+              '--notes-file', $notesFile)
     gh @ghArgs
     if ($LASTEXITCODE) { throw 'gh release create failed' }
 }
